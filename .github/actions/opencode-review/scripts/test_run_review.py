@@ -230,7 +230,13 @@ class RunReviewHarness(unittest.TestCase):
             prompt = handle.read()
         self.assertIn("change.txt", prompt)
         # The work budget in the prompt reads the real limit from this line.
-        self.assertIn("This run is killed after 20 minutes.", prompt)
+        self.assertIn("This run is killed after 1200 seconds.", prompt)
+
+    def test_prompt_states_a_configured_run_limit_exactly(self):
+        proc = self.run_review(MEMINFO_OK, REVIEW_WAIT_SEC="30", REVIEW_RUN_TIMEOUT_SEC="90")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with open(os.path.join(self.out, "prompt.md"), encoding="utf-8") as handle:
+            self.assertIn("This run is killed after 90 seconds.", handle.read())
 
     def test_standalone_flag_used_only_when_the_cli_supports_it(self):
         proc = self.run_review(MEMINFO_OK, REVIEW_WAIT_SEC="30", FAKE_HELP_EXTRA="--standalone")

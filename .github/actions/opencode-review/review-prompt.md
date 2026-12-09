@@ -40,7 +40,7 @@ a P1 `security` finding at the place you found it.
 ## Work budget
 
 The run is killed at the limit given under "Run limit" at the end of these
-instructions (20 minutes by default), and a run that has not printed the JSON
+instructions (1200 seconds, 20 minutes, by default), and a run that has not printed the JSON
 below by then gives the author no review at all. You cannot see a clock, and
 large reviews have taken 5 to 11 minutes, so aim to finish in about half the
 limit:
