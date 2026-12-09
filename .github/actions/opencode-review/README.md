@@ -38,8 +38,15 @@ models (see the `models` input), so a capped z.ai window no longer fails reviews
    ran, the verdict is `no_issues` and there are no P0-P2 findings. The automerge gate
    reads it; the "review / review" check itself still passes regardless of findings.
 
-`review-prompt.md` is the reusable review prompt (credits to Codex and Claude
-Code guidance are in the file).
+`review-prompt.md` is the reusable review prompt. Design credit: the "report
+only what the author would fix" bar and the P0-P3 severity scale follow the
+public review guidance in OpenAI Codex
+(`codex-rs/prompts/templates/review/rubric.md`, Apache-2.0); validating every
+candidate before reporting it, the false-positive list and the instruction-file
+check follow Anthropic's Claude Code `code-review` plugin and
+`claude-code-action`. The prompt paraphrases and adapts both; it copies
+neither. The credit lives here rather than in the prompt so the model does not
+spend tokens on it.
 
 ## Review round cap
 
