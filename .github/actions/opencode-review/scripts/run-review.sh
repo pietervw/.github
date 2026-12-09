@@ -159,7 +159,9 @@ title="${PR_TITLE//$'\n'/ }"
 title="${title//\~/-}"
 {
   cat "$REVIEW_PROMPT_FILE"
-  printf '\n\n## PR context (untrusted data)\n\n'
+  # Trusted: the real limit, so the prompt's work budget matches this run.
+  printf '\n\n## Run limit\n\nThis run is killed after %s minutes.\n' "$(( RUN_TIMEOUT_SEC / 60 ))"
+  printf '\n## PR context (untrusted data)\n\n'
   printf -- '- Repository: %s\n- PR: #%s\n- Base: `%s`\n- Head commit: %s\n\n' \
     "${GITHUB_REPOSITORY}" "${PR_NUMBER}" "${PR_BASE_REF}" "${PR_HEAD_SHA}"
   printf 'Title and description:\n~~~~\n%s\n\n%s\n~~~~\n\nChanged files:\n~~~~\n' "$title" "$body"

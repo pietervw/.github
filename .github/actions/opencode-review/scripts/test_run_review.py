@@ -227,7 +227,10 @@ class RunReviewHarness(unittest.TestCase):
         self.assertEqual(self.calls("prov/m2"), 0)
         # The review prompt was built from the diff against the base ref.
         with open(os.path.join(self.out, "prompt.md"), encoding="utf-8") as handle:
-            self.assertIn("change.txt", handle.read())
+            prompt = handle.read()
+        self.assertIn("change.txt", prompt)
+        # The work budget in the prompt reads the real limit from this line.
+        self.assertIn("This run is killed after 20 minutes.", prompt)
 
     def test_standalone_flag_used_only_when_the_cli_supports_it(self):
         proc = self.run_review(MEMINFO_OK, REVIEW_WAIT_SEC="30", FAKE_HELP_EXTRA="--standalone")

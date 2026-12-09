@@ -39,9 +39,11 @@ a P1 `security` finding at the place you found it.
 
 ## Work budget
 
-The run is killed after 20 minutes, and a run that has not printed the JSON
+The run is killed at the limit given under "Run limit" at the end of these
+instructions (20 minutes by default), and a run that has not printed the JSON
 below by then gives the author no review at all. You cannot see a clock, and
-large reviews have taken 5 to 11 minutes, so aim to finish in about ten:
+large reviews have taken 5 to 11 minutes, so aim to finish in about half the
+limit:
 
 - Size the diff first. For a change over roughly 15 files or 600 changed
   lines, review by risk: auth, data access, money, migrations, workflows and
@@ -52,7 +54,8 @@ large reviews have taken 5 to 11 minutes, so aim to finish in about ten:
   hops, or re-read a file you have already read.
 - Validate only candidates that look like P0-P2. Drop shaky P3s instead of
   chasing them.
-- Do not start new exploration once you have used about eight minutes. Write
+- Do not start new exploration once you have used about 40% of the limit
+  (eight minutes of the default 20). Write
   the JSON with what you have and list anything you did not get to (files,
   lenses) under `not_verified`. A partial review that arrives beats a complete
   one that is killed.
