@@ -141,9 +141,7 @@ runs:
         out_dir="${RUNNER_TEMP}/opencode-review"
         max_rounds="${REVIEW_MAX_ROUNDS:-3}"
         [[ "${max_rounds}" =~ ^[0-9]+$ ]] || max_rounds="3"
-        # Which tier actually reviewed: only when the run step recorded one
-        # (a model really attempted the review). Capped/busy posts name no
-        # model — none reviewed.
+        # Set only when a model actually attempted the review; capped/busy posts name none.
         review_model="${RUN_MODEL:-}"
         model_args=()
         if [ -n "${review_model}" ]; then

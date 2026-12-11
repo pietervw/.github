@@ -1,8 +1,7 @@
 # Automerge gate
 
 Merges a pull request only when every gate passes; otherwise it writes the reasons to the job
-summary and does nothing. Intended for low-risk repos (marketing sites). Pete's manual review stays
-the gate everywhere else.
+summary and does nothing. Intended for low-risk repos (marketing sites).
 
 ## Gates (all required)
 

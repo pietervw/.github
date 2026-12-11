@@ -13,9 +13,7 @@ models (see the `models` input), so a capped z.ai window no longer fails reviews
 2. `scripts/run-review.sh` waits for host capacity (memory, load, IO pressure,
    and a review lock of `max-concurrent` slots, default 1). If the host is still
    busy after `wait-seconds` (default 600) it skips, says so on the PR, **and
-   fails the check** — a PR that was not reviewed must never read green
-   (issue #8: two Tickaboard #15 runs skipped at 398/584 MB free and the check
-   showed SUCCESS). The busy comment explains the deliberately red check and
+   fails the check**: a PR that was not reviewed must never read green. The busy comment explains the deliberately red check and
    how to retry; busy runs do not consume a review round and never count as
    clean for the automerge gate.
 3. OpenCode runs with read-only tools: no shell, no edits, no network, no paths
@@ -50,8 +48,7 @@ spend tokens on it.
 
 ## Review round cap
 
-Bots re-reviewing every push is the dominant PR-time cost (41 of 64 PRs in the
-2026-10-28 retro needed ≥2 push rounds). The action therefore stops
+Bots re-reviewing every push is the dominant PR-time cost, so the action stops
 auto-reviewing a PR after `max-rounds` completed rounds (default 3) and says so
 in the summary comment, including how to get another review (`@opencode review`,
 re-run, or raise `max-rounds`).
@@ -85,11 +82,7 @@ the root README), so a caller gets the current behaviour without edits — and
 can also change under a caller without edits. Pin a commit SHA instead if a
 repo needs to freeze behaviour.
 
-`v2` existed briefly and was **deleted on 2026-11-03**. Branches (and open PRs
-created before the re-cut) that pin `@v2` fail immediately at the *Set up job*
-step with "unable to resolve action `pietervw/.github@v2`" — the tag no longer
-resolves. Fix by repinning the caller to `@v1` (or a SHA) and re-running; do
-not recreate `v2`.
+There is no `v2`: a caller pinned to it fails at *Set up job*; repin it to `@v1`.
 
 ## Tuning
 
@@ -100,7 +93,7 @@ the action verifies but never installs the CLI), `prompt-file`,
 thresholds are environment variables on `run-review.sh`: `REVIEW_MIN_MEM_MB`
 (1536), `REVIEW_MAX_LOAD_PER_CPU` (2.5), `REVIEW_MAX_IO_FULL` (25, percent of
 IO "full" pressure over 10 s), `REVIEW_POLL_SEC` (30), `REVIEW_RUN_TIMEOUT_SEC`
-(1200; was 720 until 2026-11-25, when glm-5.4 reviews of 20+ file PRs kept hitting it), `REVIEW_ATTEMPTS` (2, per model), `REVIEW_RETRY_BACKOFF_SEC` (30),
+(1200), `REVIEW_ATTEMPTS` (2, per model), `REVIEW_RETRY_BACKOFF_SEC` (30),
 `REVIEW_RETRY_IF_DIED_UNDER` (180, seconds; only attempts that fail faster
 than this are retried — a full-timeout run is not, to free the CI slot),
 `REVIEW_BREAKER_TTL` (1800, seconds the primary is skipped after a quota
@@ -127,8 +120,7 @@ instead of advancing. So the chain's worst case is the capacity wait
 `timeout-minutes` (20 in the inlined callers) is the practical ceiling: a
 chain of slow failures presents as a job timeout, i.e. a failed run, not a
 hang. The 2100 s runner watchdog and 90-minute job timeout (which includes
-queueing for the runner's single CI slot — the 5700 s worst case in the
-2026-10-28 retro was queue, not run) still stand. In practice only quota
+queueing for the runner's single CI slot) still stand. In practice only quota
 errors walk the chain, and those die in seconds; the breaker keeps later
 reviews in the window from even paying that.
 
