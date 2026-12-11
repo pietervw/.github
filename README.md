@@ -74,8 +74,8 @@ The cap applies to the automatic on-push review only; a requested
 payments, env/config), the OpenCode review for the exact head SHA is clean, all other checks are green
 and no review thread is unresolved. Definition of "clean" and the block list:
 `.github/actions/automerge-gate/README.md`. Use it only in SupportSeal-app, seallabs and the
-marketing site; elsewhere a person or the agent that owns the PR merges it,
-as that repo's AGENTS.md says.
+marketing site; elsewhere, this repo included, the PR's owner (Pete or the agent
+that opened it) merges once checks are green and review comments are addressed.
 
 Needs a `MERGE_TOKEN` secret (PAT or app token). `GITHUB_TOKEN` merges do not trigger deploys.
 
