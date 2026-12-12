@@ -52,15 +52,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      # A persistent self-hosted runner can cache a partial clone (promisor
-      # remote, e.g. left by another job's sparse checkout): base-side blobs
-      # are then missing and the review action's `git diff base...HEAD`
-      # lazy-fetches them with no credentials — checkout removed its helper
-      # (persist-credentials: false) — so git exits 128 and the review dies
-      # (pietervw/.github#10). Repair the cached repo: drop the promisor
-      # config and refetch every object unfiltered, so no lazy fetch is ever
-      # needed again. The token authenticates this one fetch (private repo)
-      # and is removed again on exit; the review step still never sees one.
+      # A persistent self-hosted runner can cache a partial clone (e.g. from
+      # another job's sparse checkout). The review's `git diff base...HEAD` then
+      # lazy-fetches missing blobs with no credentials (persist-credentials:
+      # false) and git exits 128. Drop the promisor config and refetch every
+      # object unfiltered. The token authenticates this one fetch and is removed
+      # on exit; the review step never sees one.
       - name: Ensure blob-complete checkout (partial-clone runner cache, #10)
         shell: bash
         env:

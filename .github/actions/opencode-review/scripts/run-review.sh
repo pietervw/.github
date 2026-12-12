@@ -1,31 +1,19 @@
 #!/usr/bin/env bash
 # Gate on host capacity, then run a read-only OpenCode review of the checked-out PR.
 #
-# Holds a review lock for the whole run, so at most REVIEW_MAX_CONCURRENT reviews
-# run at once on the host (the runner's own CI slot hook limits all jobs; this
-# caps reviews specifically). If the host stays busy for REVIEW_WAIT_SEC the
-# review is skipped with a notice instead of overloading it — and exits
-# non-zero, so an unreviewed PR never reads green (the posting step still turns
-# the busy status into the explanatory PR comment).
+# At most REVIEW_MAX_CONCURRENT reviews run at once on the host (the runner's CI
+# slot hook limits all jobs; this caps reviews). Exit 0 only for a completed
+# review: a host-busy skip and a failed run both exit non-zero so the check never
+# reads green without a review.
 #
-# REVIEW_MODELS is a comma-separated chain: the first entry is the primary
-# (paid z.ai coding plan), later entries are keyless OpenCode free-tier
-# fallbacks. A failure that looks like a provider usage limit (429 / quota /
-# billing text) advances to the next model immediately — the window will not
-# recover inside this run. Any other failure that died quickly (under
-# REVIEW_RETRY_IF_DIED_UNDER_SEC) is retried once on the same model first. A
-# full run timeout is never retried or escalated: it already held the host's
-# single CI slot long enough. When the primary fails with a usage limit a
-# host-local breaker file (REVIEW_BREAKER_FILE, TTL REVIEW_BREAKER_TTL_SEC)
-# makes the window's next reviews skip the doomed primary; a primary success
-# clears it. The model that produced the review lands in status.json so the
-# posted summary shows which tier reviewed.
+# REVIEW_MODELS is a comma-separated chain: paid primary first, then keyless
+# free-tier fallbacks. A usage-limit failure advances the chain at once (the
+# window will not recover inside this run); other quick failures retry once on
+# the same model; a full run timeout is never retried. A usage-limited primary
+# opens a host-local breaker so the next reviews skip it until the TTL expires.
 #
 # This step never sees GITHUB_TOKEN: posting is a separate step.
-#
 # Writes to $REVIEW_OUT_DIR: events.jsonl, opencode.err, status.json
-# Exit 0 only for a completed review; a host-busy skip and a failed run both
-# exit non-zero so the check never reads green without a review.
 set -euo pipefail
 
 : "${REVIEW_OUT_DIR:?}" "${REVIEW_PROMPT_FILE:?}" "${PR_BASE_REF:?}"
@@ -41,9 +29,8 @@ ATTEMPTS="${REVIEW_ATTEMPTS:-2}"
 RETRY_BACKOFF_SEC="${REVIEW_RETRY_BACKOFF_SEC:-30}"
 RETRY_IF_DIED_UNDER_SEC="${REVIEW_RETRY_IF_DIED_UNDER:-180}"
 BREAKER_TTL_SEC="${REVIEW_BREAKER_TTL:-1800}"
-# Scope the default breaker file to the primary API key (short hash, never the
-# key itself) so rotating or alternating keys does not carry breaker state over;
-# REVIEW_BREAKER_FILE remains an explicit override.
+# Default breaker file is per primary API key (short hash, never the key) so
+# rotated keys do not inherit breaker state.
 BREAKER_FILE="${REVIEW_BREAKER_FILE:-}"
 if [ -z "${BREAKER_FILE}" ]; then
   key_id=""
@@ -51,8 +38,7 @@ if [ -z "${BREAKER_FILE}" ]; then
   BREAKER_FILE="${LOCK_DIR}/opencode-review-primary-capped${key_id}"
 fi
 MIN_MEM_MB="${REVIEW_MIN_MEM_MB:-1536}"
-# Memory-probe source. The override lets tests simulate a starved host from a
-# fixture file without creating real memory pressure on the box.
+# Overridable so tests can simulate a starved host.
 MEMINFO_FILE="${REVIEW_MEMINFO_FILE:-/proc/meminfo}"
 MAX_LOAD_PER_CPU="${REVIEW_MAX_LOAD_PER_CPU:-2.5}"
 MAX_IO_FULL="${REVIEW_MAX_IO_FULL:-25}"
@@ -125,9 +111,7 @@ while true; do
     break
   fi
   if (( SECONDS >= deadline )); then
-    # Fail the check on purpose: a skip that exits 0 reads as a green review
-    # (seen twice on Tickaboard #15). The busy status still drives the
-    # explanatory PR comment from the posting step.
+    # The busy status still drives the explanatory PR comment from the posting step.
     echo "::error::OpenCode review skipped, host busy after ${WAIT_SEC}s: ${reason} (check fails on purpose: an unreviewed PR must not read green)"
     write_status busy "$reason"
     exit 1
@@ -173,7 +157,7 @@ title="${title//\~/-}"
 export OPENCODE_CONFIG_CONTENT='{"permission":{"edit":"deny","bash":"deny","webfetch":"deny","external_directory":"deny"}}'
 export OPENCODE_DISABLE_AUTOUPDATE=1
 # A PR can ship its own opencode.json (or .opencode/) that re-enables tools and MCP
-# servers and outranks the inline config above; verified on the VM. Ignore it.
+# servers and outranks the inline config above. Ignore it.
 export OPENCODE_DISABLE_PROJECT_CONFIG=1
 
 last_error_detail() { # stderr tail, or the last event line when stderr is empty
@@ -197,10 +181,8 @@ failure_detail() { # $1 = exit code, $2 = elapsed seconds of that attempt
   printf 'opencode exited with %s after %ss%s' "$1" "$2" "${detail:+: ${detail}}"
 }
 
-# Usage-limit failures advance the model chain without a same-model retry: the
-# provider's window will not recover inside this run. Matched against the error
-# text only (never the exit-code/elapsed wrapper), so an elapsed time like
-# "after 429s" cannot trip it.
+# Match the error text only, never the exit-code/elapsed wrapper, so an elapsed
+# time like "after 429s" cannot trip it.
 is_quota_failure() { # $1 = error text
   printf '%s' "$1" | grep -qiE '429|rate.?limit|usage.?limit|quota|insufficient|billing|balance|limit has been reached'
 }
@@ -223,9 +205,6 @@ for m in "${models[@]}"; do
   fi
 done
 
-# Host-local breaker: while fresh, skip the primary (it just reported a usage
-# limit) so this window's reviews start on the fallback tier instead of every
-# one paying the doomed first attempt.
 start_index=0
 breaker_note=""
 skip_failures=()
@@ -284,17 +263,15 @@ for (( mi = start_index; mi < ${#models[@]}; mi++ )); do
     detail="$(failure_detail "$rc" "$elapsed")"
     err_text="$(last_error_detail)"
 
-    # A full run timeout is neither retried nor escalated: it already held the
-    # host's single CI slot long enough, and the next push retries anyway.
+    # A full timeout already held the host's CI slot long enough; the next push retries.
     if (( rc == 124 )); then
       echo "::error::${detail}" >&2
       write_status failed "${detail}" "$model"
       exit 1
     fi
 
-    # Transient provider/network failures (observed 2026-10: ECONNRESET-class
-    # exits after ~90 s with empty stderr) get one same-model retry; quota
-    # failures do not — they advance the chain instead.
+    # Transient failures (ECONNRESET-class exits, often with empty stderr) get one
+    # same-model retry; quota failures advance the chain instead.
     if (( attempt < ATTEMPTS )) && ! is_quota_failure "$err_text" \
        && (( elapsed < RETRY_IF_DIED_UNDER_SEC )); then
       echo "::warning::${detail}; retrying ${model}" >&2
@@ -302,8 +279,6 @@ for (( mi = start_index; mi < ${#models[@]}; mi++ )); do
       attempt=$(( attempt + 1 ))
       continue
     fi
-    # A model giving up is only an error when nothing remains to catch it;
-    # otherwise it is a warning (the run can still succeed on a fallback).
     if (( mi + 1 < ${#models[@]} )); then
       echo "::warning::${model}: ${detail}" >&2
     else
@@ -320,8 +295,6 @@ for (( mi = start_index; mi < ${#models[@]}; mi++ )); do
 
   failures+=("${model}: ${detail}")
 
-  # Only a quota-class failure on the primary opens the breaker, and only when
-  # a fallback exists to catch this and the window's next reviews.
   if (( mi == 0 && BREAKER_TTL_SEC > 0 && ${#models[@]} > 1 )) && is_quota_failure "$err_text"; then
     date +%s > "$BREAKER_FILE" 2>/dev/null || true
     echo "primary looks usage-capped; breaker open for ${BREAKER_TTL_SEC}s so next reviews start on the fallback" >&2
@@ -345,7 +318,6 @@ fi
 if [ "$ran_model" != "${models[0]}" ]; then
   note="${note:+${note}; }reviewed on fallback ${ran_model}"
 fi
-# A healthy primary clears the breaker for the next reviews.
 if [ "$ran_model" = "${models[0]}" ] && [ -f "$BREAKER_FILE" ]; then
   rm -f "$BREAKER_FILE" 2>/dev/null || true
 fi

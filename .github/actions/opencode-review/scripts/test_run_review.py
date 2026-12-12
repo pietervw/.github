@@ -20,7 +20,7 @@ RUN_REVIEW = os.path.join(SCRIPTS, "run-review.sh")
 REVIEW_PROMPT = os.path.join(os.path.dirname(SCRIPTS), "review-prompt.md")
 ACTION_YML = os.path.join(os.path.dirname(SCRIPTS), "action.yml")
 
-# 388MB available (Tickaboard #15 saw 398MB and 584MB): always under the 1536MB gate.
+# ~388MB available: always under the 1536MB gate.
 MEMINFO_BUSY = "MemTotal:       4000000 kB\nMemFree:         100000 kB\nMemAvailable:    398000 kB\n"
 MEMINFO_OK = "MemTotal:      16000000 kB\nMemFree:        8000000 kB\nMemAvailable:   8000000 kB\n"
 
@@ -181,7 +181,6 @@ class RunReviewHarness(unittest.TestCase):
         # The skip must be visible as an error in the check output, not a warning.
         self.assertIn("::error::OpenCode review skipped, host busy", proc.stdout)
         self.assertNotIn("::warning::OpenCode review skipped", proc.stdout)
-        # Nothing ran: no model was ever invoked.
         self.assertFalse(os.path.exists(os.path.join(self.state, "log")))
 
     def test_busy_skip_waits_for_capacity_before_giving_up(self):
@@ -225,7 +224,6 @@ class RunReviewHarness(unittest.TestCase):
         self.assertIn("status=ran", self.github_output)
         self.assertEqual(self.calls("prov/m1"), 1)
         self.assertEqual(self.calls("prov/m2"), 0)
-        # The review prompt was built from the diff against the base ref.
         with open(os.path.join(self.out, "prompt.md"), encoding="utf-8") as handle:
             prompt = handle.read()
         self.assertIn("change.txt", prompt)
@@ -275,10 +273,9 @@ class RunReviewHarness(unittest.TestCase):
 class PostReviewMappingTests(unittest.TestCase):
     """The Post review step's outcome-to-status mapping, executed from action.yml itself.
 
-    The busy skip now exits the run step non-zero on purpose; if this mapping
-    ever relabelled busy as failed, the PR comment would lose its skip
-    explanation and retry guidance — the same silent-regression class this
-    change fixes. The block between the two anchors is the real shipped code.
+    The busy skip exits the run step non-zero on purpose; if this mapping
+    relabelled busy as failed, the PR comment would lose its skip explanation
+    and retry guidance. The block between the two anchors is the real shipped code.
     """
 
     def mapping(self, outcome, run_status):
