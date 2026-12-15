@@ -23,7 +23,9 @@ models (see the `models` input), so a capped z.ai window no longer fails reviews
    (429 / usage-limit / billing text in the failure detail) advances to the
    next — the free entries are keyless from inside the CLI. Other quick
    failures keep the single same-model retry; a full run timeout is never
-   retried or escalated (it already held the CI slot). When the primary
+   retried or escalated (it already held the CI slot). A model that exits 0
+   with no parseable review JSON also advances the chain (no same-model
+   retry); if the last model's output does not parse either, the check fails. When the primary
    reports a quota failure a host-local breaker file makes the window's later
    reviews skip the doomed primary (`REVIEW_BREAKER_TTL`); a primary success
    clears it. The model that actually reviewed is shown in the summary.
@@ -53,9 +55,8 @@ auto-reviewing a PR after `max-rounds` completed rounds (default 3) and says so
 in the summary comment, including how to get another review (`@opencode review`,
 re-run, or raise `max-rounds`).
 
-- A round is counted when a review run completes and posts (`status=ran`),
-  whether or not the model output parsed. Busy, failed, and capped posts do not
-  consume a round.
+- A round is counted only when a review run completes and its output parses.
+  Busy, failed, capped and unparseable posts do not consume a round.
 - The counter lives in the summary comment (`<!-- opencode-review:round=N -->`),
   so it is per-PR, survives runner/workflow changes, and needs no extra state.
   Deleting the summary comment resets the counter to 0 (auto-review resumes).

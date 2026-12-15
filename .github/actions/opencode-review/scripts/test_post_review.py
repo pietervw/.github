@@ -297,10 +297,13 @@ class FakeRoutedGitHub:
 
 @mock.patch.object(pr.sys, "argv", ["post_review.py"])
 class RoundStateMachineTests(unittest.TestCase):
-    def run_main(self, gh, status, tmp, sha="a" * 40, max_rounds=3):
+    PARSEABLE = ('<<<REVIEW_JSON\n{"summary": "ok", "verdict": "no_issues", "findings": []}\n'
+                 'REVIEW_JSON>>>')
+
+    def run_main(self, gh, status, tmp, sha="a" * 40, max_rounds=3, text=PARSEABLE):
         events = os.path.join(tmp, "events.jsonl")
         with open(events, "w", encoding="utf-8") as handle:
-            handle.write("")
+            handle.write(json.dumps({"type": "text", "part": {"text": text}}) + "\n")
         argv = ["post_review.py", "--repo", "o/r", "--pr", "7", "--sha", sha,
                 "--model", "m", "--status", status, "--out-dir", tmp,
                 "--max-rounds", str(max_rounds)]
@@ -330,6 +333,21 @@ class RoundStateMachineTests(unittest.TestCase):
             (method, path, payload), = gh.writes
             self.assertEqual((method, path), ("POST", "issues/7/comments"))
             self.assertIn(pr.ROUND_MARKER_FMT.format(n=1), payload["body"])
+
+    def test_unparseable_ran_post_keeps_round_and_fails_the_check(self):
+        # 2026-12 incident: the primary exited 0 with garbled tokens. That used up
+        # the PR's only round and read green; it must do neither.
+        with tempfile.TemporaryDirectory() as tmp:
+            gh = FakeRoutedGitHub(
+                [{"body": f"{pr.SUMMARY_MARKER} {pr.ROUND_MARKER_FMT.format(n=0)}",
+                  "id": 42, "user": {"login": "github-actions[bot]"}}],
+                self.open_pr())
+            self.assertEqual(self.run_main(gh, "ran", tmp, max_rounds=1, text="倚)])必需wave }"), 1)
+            (method, path, payload), = gh.writes
+            self.assertEqual((method, path), ("PATCH", "issues/comments/42"))
+            self.assertIn(pr.ROUND_MARKER_FMT.format(n=0), payload["body"])
+            self.assertIn("no parseable result", payload["body"])
+            self.assertIn(pr.RESULT_MARKER_FMT.format(sha="a" * 40, clean=0), payload["body"])
 
     def test_capped_post_does_not_bump_round(self):
         with tempfile.TemporaryDirectory() as tmp:

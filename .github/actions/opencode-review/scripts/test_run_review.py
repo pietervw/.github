@@ -53,6 +53,12 @@ if [ -n "${FAKE_TRANSIENT_MODEL:-}" ] && [ "${model:-}" = "${FAKE_TRANSIENT_MODE
   echo "error: read tcp: connection reset by peer (ECONNRESET)" >&2
   exit 1
 fi
+for m in ${FAKE_GARBAGE_MODELS//,/ }; do
+  if [ "${model:-}" = "$m" ]; then
+    echo '{"type":"text","part":{"text":"Fun further):\\5 it concerns traceback0 non187] }"}}'
+    exit 0
+  fi
+done
 for m in ${FAKE_QUOTA_MODELS//,/ }; do
   if [ "${model:-}" = "$m" ]; then
     echo "Error: 429 rate limit exceeded, usage limit reached for this window" >&2
@@ -268,6 +274,27 @@ class RunReviewHarness(unittest.TestCase):
         self.assertNotIn("note", self.status)
         self.assertEqual(self.calls("prov/m1"), 2)  # quick death retried once
         self.assertEqual(self.calls("prov/m2"), 0)  # retry succeeded: no fallback
+
+    def test_unparseable_output_falls_back_without_same_model_retry(self):
+        # A model can exit 0 with garbled output (2026-12, checkid#951); that is
+        # not a completed review, so the chain moves on instead of posting it.
+        proc = self.run_review(MEMINFO_OK, REVIEW_WAIT_SEC="30", FAKE_GARBAGE_MODELS="prov/m1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.status["status"], "ran")
+        self.assertEqual(self.status["model"], "prov/m2")
+        self.assertIn("reviewed on fallback prov/m2", self.status.get("note", ""))
+        self.assertEqual(self.calls("prov/m1"), 1)
+        self.assertEqual(self.calls("prov/m2"), 1)
+        self.assertIn("::warning::prov/m1 exited 0", proc.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "breaker")))
+
+    def test_unparseable_output_from_every_model_fails_the_check(self):
+        proc = self.run_review(MEMINFO_OK, REVIEW_WAIT_SEC="30",
+                               FAKE_GARBAGE_MODELS="prov/m1,prov/m2")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertEqual(self.status["status"], "failed")
+        self.assertIn("no parseable review", self.status["reason"])
+        self.assertNotIn("status=ran", self.github_output)
 
 
 class PostReviewMappingTests(unittest.TestCase):

@@ -3,8 +3,8 @@
 #
 # At most REVIEW_MAX_CONCURRENT reviews run at once on the host (the runner's CI
 # slot hook limits all jobs; this caps reviews). Exit 0 only for a completed
-# review: a host-busy skip and a failed run both exit non-zero so the check never
-# reads green without a review.
+# review: a host-busy skip, a failed run and output with no parseable review all
+# exit non-zero so the check never reads green without a review.
 #
 # REVIEW_MODELS is a comma-separated chain: paid primary first, then keyless
 # free-tier fallbacks. A usage-limit failure advances the chain at once (the
@@ -43,6 +43,7 @@ MEMINFO_FILE="${REVIEW_MEMINFO_FILE:-/proc/meminfo}"
 MAX_LOAD_PER_CPU="${REVIEW_MAX_LOAD_PER_CPU:-2.5}"
 MAX_IO_FULL="${REVIEW_MAX_IO_FULL:-25}"
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 mkdir -p "$REVIEW_OUT_DIR"
 export PATH="${HOME}/.opencode/bin:${PATH}"
 
@@ -181,6 +182,18 @@ failure_detail() { # $1 = exit code, $2 = elapsed seconds of that attempt
   printf 'opencode exited with %s after %ss%s' "$1" "$2" "${detail:+: ${detail}}"
 }
 
+# True when the run's event stream holds a review the post step can parse. A
+# model can exit 0 with no usable output (2026-12: the primary returned
+# garbled multilingual tokens); that must not count as a completed review.
+has_review() {
+  python3 -I - "${SCRIPT_DIR}" "${REVIEW_OUT_DIR}/events.jsonl" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import post_review
+sys.exit(0 if post_review.extract_review(post_review.collect_text(sys.argv[2])) is not None else 1)
+PY
+}
+
 # Match the error text only, never the exit-code/elapsed wrapper, so an elapsed
 # time like "after 429s" cannot trip it.
 is_quota_failure() { # $1 = error text
@@ -258,6 +271,18 @@ for (( mi = start_index; mi < ${#models[@]}; mi++ )); do
     rc=$?
     set -e
     elapsed=$(( SECONDS - started ))
+    if (( rc == 0 )) && ! has_review; then
+      # Not retried on the same model: an unusable answer goes to the fallback.
+      rc=65
+      detail="${model} exited 0 after ${elapsed}s but its output has no parseable review"
+      if (( mi + 1 < ${#models[@]} )); then
+        echo "::warning::${detail}" >&2
+      else
+        echo "::error::${detail}" >&2
+      fi
+      err_text=""
+      break
+    fi
     (( rc == 0 )) && break
 
     detail="$(failure_detail "$rc" "$elapsed")"
