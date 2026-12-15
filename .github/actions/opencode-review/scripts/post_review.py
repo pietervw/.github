@@ -238,7 +238,7 @@ def render_summary(args, status, reason, review, findings, raw_text, round_num=N
         return "\n".join(head + body + foot)
     if review is None:
         body = ["**The reviewer produced no parseable result**, so there is nothing reliable to report. "
-                "This is not a clean review."]
+                "This is not a clean review, so the check is marked failing and no review round was used."]
         if raw_text.strip():
             body += ["", "<details><summary>Raw output (truncated)</summary>", "",
                      "```", raw_text.strip()[:3000].replace("```", "'''"), "```", "", "</details>"]
@@ -412,14 +412,21 @@ def main():
 
     summary_comment = find_summary(gh, args.pr)
     prior_round = round_from(summary_comment)
-    # Only a completed review run consumes a round; busy/failed/capped posts keep the count.
-    round_num = prior_round + 1 if args.status == "ran" else prior_round
+    # Only a completed, parsed review consumes a round; busy/failed/capped posts and
+    # unparseable output keep the count, so a garbled answer cannot use up the cap.
+    parsed = args.status == "ran" and review is not None
+    round_num = prior_round + 1 if parsed else prior_round
 
     summary = render_summary(args, args.status, args.reason, review, findings, raw_text or "",
                              round_num=round_num, round_cap=args.max_rounds or None)
     upsert_summary(gh, args.pr, summary, existing=summary_comment)
-    if args.status == "ran" and review is not None:
+    if parsed:
         post_inline(gh, args, findings, gh.get(f"pulls/{args.pr}/files", paginate=True))
+    elif args.status == "ran":
+        # run-review.sh already fails on unparseable output; this keeps the check
+        # red if a review slips past it, since nothing was reviewed.
+        print("::error::the reviewer produced no parseable result", file=sys.stderr)
+        return 1
     return 0
 
 
