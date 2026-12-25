@@ -20,7 +20,7 @@ set -euo pipefail
 # REVIEW_MODEL (single) is still honoured as a one-entry chain for older callers.
 REVIEW_MODELS="${REVIEW_MODELS:-${REVIEW_MODEL:-}}"
 : "${REVIEW_MODELS:?}"
-MAX_CONCURRENT="${REVIEW_MAX_CONCURRENT:-1}"
+MAX_CONCURRENT="${REVIEW_MAX_CONCURRENT:-2}"
 LOCK_DIR="${REVIEW_LOCK_DIR:-/tmp}"
 WAIT_SEC="${REVIEW_WAIT_SEC:-600}"
 POLL_SEC="${REVIEW_POLL_SEC:-30}"

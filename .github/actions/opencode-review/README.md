@@ -11,7 +11,7 @@ models (see the `models` input), so a capped z.ai window no longer fails reviews
    `ready_for_review` and cancels superseded runs per PR; the reusable workflow
    skips drafts, fork PRs and Dependabot.
 2. `scripts/run-review.sh` waits for host capacity (memory, load, IO pressure,
-   and a review lock of `max-concurrent` slots, default 1). If the host is still
+   and a review lock of `max-concurrent` slots, default 2, the most CI jobs one host runs). If the host is still
    busy after `wait-seconds` (default 600) it skips, says so on the PR, **and
    fails the check**: a PR that was not reviewed must never read green. The busy comment explains the deliberately red check and
    how to retry; busy runs do not consume a review round and never count as

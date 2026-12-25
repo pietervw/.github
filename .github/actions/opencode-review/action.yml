@@ -35,9 +35,11 @@ inputs:
     required: false
     default: ""
   max-concurrent:
-    description: Reviews allowed at once on one host
+    description: >-
+      Reviews allowed at once on one host. Match the number of CI jobs the host
+      runs at once: a review over this limit waits inside its CI slot.
     required: false
-    default: "1"
+    default: "2"
   max-rounds:
     description: >-
       Completed review rounds allowed per PR before auto-review stops and says so
