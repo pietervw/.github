@@ -28,6 +28,10 @@ on:
         description: Completed review rounds allowed per PR before auto-review stops (0 = unlimited)
         type: string
         default: "3"
+      max-concurrent:
+        description: Reviews allowed at once on one runner host
+        type: string
+        default: "2"
     secrets:
       ZHIPU_API_KEY:
         required: true
@@ -90,3 +94,4 @@ jobs:
           models: ${{ inputs.models }}
           cli-version: ${{ inputs.cli-version }}
           max-rounds: ${{ inputs.max-rounds }}
+          max-concurrent: ${{ inputs.max-concurrent }}

@@ -8,6 +8,7 @@ attempt, which also pins the retry / quota-fallback / breaker contracts.
 
 Run with: python3 -m unittest discover -s .github/actions/opencode-review/scripts
 """
+import fcntl
 import json
 import os
 import subprocess
@@ -220,6 +221,28 @@ class RunReviewHarness(unittest.TestCase):
         self.assertEqual(self.status["model"], "prov/m1")
         self.assertEqual(self.calls("prov/m1"), 1)
         self.assertGreaterEqual(stderr.count("waiting for capacity"), 1)
+
+    def hold_review_locks(self, count):
+        for i in range(1, count + 1):
+            handle = open(os.path.join(self.tmp.name, f"opencode-review-{i}.lock"), "w")
+            self.addCleanup(handle.close)
+            fcntl.flock(handle, fcntl.LOCK_EX)
+
+    def test_second_review_on_a_host_runs_without_waiting(self):
+        # It already holds a CI slot, so waiting for the first review blocks
+        # that slot for minutes without doing any work.
+        self.hold_review_locks(1)
+        proc = self.run_review(MEMINFO_OK, REVIEW_WAIT_SEC="0")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.status["status"], "ran")
+        self.assertNotIn("waiting for capacity", proc.stderr)
+
+    def test_third_review_on_a_host_is_held_back(self):
+        self.hold_review_locks(2)
+        proc = self.run_review(MEMINFO_OK, REVIEW_WAIT_SEC="0")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertEqual(self.status["status"], "busy")
+        self.assertEqual(self.status["reason"], "all 2 review slot(s) in use")
 
     def test_healthy_host_runs_the_review_and_exits_success(self):
         proc = self.run_review(MEMINFO_OK, REVIEW_WAIT_SEC="30")
